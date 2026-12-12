@@ -170,7 +170,7 @@ test('chapter list reverses endpoint order without merging chapter identities', 
   const source = createLibGroup(context(() => ({data:[{volume:1,number:1},{volume:1,number:2}]})));
   assert.deepEqual((await source.getChapters({mangaId:'demo'})).map(item => item.id),['1|2','1|1']);
 });
-test('auto image probing is coalesced across 40 pages and cached for the next chapter', async () => {
+test('auto selects the image server once for a chapter and reuses a successful probe', async () => {
   let probes = 0, constants = 0;
   const ctx = context((url,request) => {
     if (request.method === 'HEAD') {
@@ -179,7 +179,11 @@ test('auto image probing is coalesced across 40 pages and cached for the next ch
       assert.equal(request.headers.Referer,'https://mangalib.me/');
       return '';
     }
-    if (url.pathname.endsWith('/constants')) { constants++; return {data:{imageServers:[{id:'main',url:'https://img.example',site_ids:[1]}]}}; }
+    if (url.pathname.endsWith('/constants')) {
+      constants++;
+      return {data:{imageServers:[{id:'compress',url:'https://img.example',site_ids:[1]},
+        {id:'main',url:'https://backup.example',site_ids:[1]}]}};
+    }
     return {data:{pages:Array.from({length:40},(_,index) => ({slug:String(index+1),url:`/same-bucket/${40-index}.png`}))}};
   },{imageServer:'auto'});
   const source = createLibGroup(ctx);
@@ -187,8 +191,31 @@ test('auto image probing is coalesced across 40 pages and cached for the next ch
   assert.equal(pages.length,40); assert.equal(probes,1); assert.equal(constants,1);
   assert.equal(pages[0].imageUrl,'https://img.example/same-bucket/40.png');
   assert.deepEqual(pages.map(item => item.index),Array.from({length:40},(_,index) => index));
-  await source.getPages({mangaId:'demo',chapterId:'1|2'});
+  await source.getPages({mangaId:'demo',chapterId:'1|1'});
   assert.equal(probes,1); assert.equal(constants,1);
+});
+test('MangaLib falls back from the selected CDN on a real HTTP 404', async () => {
+  const probed = [];
+  const source = createLibGroup(context((url,request) => {
+    if (request.method === 'HEAD') {
+      probed.push(url.href);
+      if (url.hostname === 'img3.cdnrulib.link') {
+        throw Object.assign(Error('Missing image'),{code:'not_found',httpStatus:404});
+      }
+      return '';
+    }
+    if (url.pathname.endsWith('/constants')) return {data:{imageServers:[
+      {id:'secondary',url:'https://img3.cdnrulib.link',site_ids:[1]},
+      {id:'compress',url:'https://img3.cdnlibs.org',site_ids:[1]},
+    ]}};
+    return {data:{pages:[
+      {slug:2,url:'//manga/example/2.jpg'},{slug:1,url:'//manga/example/1.jpg'},
+      {slug:3,url:'https://img3.cdnlibs.org/manga/example/3.jpg'},
+    ]}};
+  },{imageServer:'secondary'}));
+  const pages = await source.getPages({mangaId:'demo',chapterId:'1|77'});
+  assert.deepEqual(probed,['https://img3.cdnrulib.link/manga/example/1.jpg','https://img3.cdnlibs.org/manga/example/1.jpg']);
+  assert.deepEqual(pages,[1,2,3].map((page,index) => ({index,imageUrl:`https://img3.cdnlibs.org/manga/example/${page}.jpg`})));
 });
 test('details use API genres, tags, format and age without requesting HTML', async () => {
   let calls=0;

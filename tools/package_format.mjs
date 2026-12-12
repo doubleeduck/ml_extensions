@@ -15,6 +15,9 @@ export function canonicalJson(value) {
 }
 const domain = Buffer.from('MangaLaunch source package v1\n');
 export function signedManifest(manifest,payloads,privateKeyPem) {
+  if (Object.hasOwn(manifest, 'requiresActivation') && typeof manifest.requiresActivation !== 'boolean') {
+    throw Error('requiresActivation must be a boolean.');
+  }
   const files = {};
   for (const [path,bytes] of [...payloads].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)) files[path] = {sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length};
   const bytes = Buffer.from(canonicalJson({...manifest,files})), key = createPrivateKey(privateKeyPem);

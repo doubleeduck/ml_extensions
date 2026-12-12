@@ -36,6 +36,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           MLSOURCE_PUBLISHER_KEY_ID: ${{ vars.MLSOURCE_PUBLISHER_KEY_ID }}
+          MLSOURCE_REQUIRES_ACTIVATION: ${{ vars.MLSOURCE_REQUIRES_ACTIVATION }}
           MLSOURCE_SIGNING_KEY_BASE64: ${{ secrets.MLSOURCE_SIGNING_KEY_BASE64 }}
       - name: Publish signed package, public record, checksum and detached repository index
         run: node tools/protected_release.mjs --publish

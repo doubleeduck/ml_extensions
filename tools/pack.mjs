@@ -32,7 +32,9 @@ if (args.includes('--generate-key')) {
     payloads.set(icon,bytes);
   }
   for (const [name,bytes] of payloads) if (name.endsWith('.mjs') && /\b(?:from|import)\s*\(?\s*['"](?:node:|https?:|file:)/u.test(bytes.toString('utf8'))) throw Error('Package runtime must not import Node/network/filesystem modules.');
-  const signed = signedManifest(manifestDefinition({version,publisherKeyId:keyId}),payloads,await readFile(keyFile));
+  const definition = manifestDefinition({version,publisherKeyId:keyId});
+  if (args.includes('--requires-activation')) definition.requiresActivation = true;
+  const signed = signedManifest(definition,payloads,await readFile(keyFile));
   const archive = packageZip(new Map([['manifest.json',signed.bytes],['signature.ed25519',signed.signature],...payloads]));
   const manifest = verifyPackage(archive,signed.publicKey);
   const expectedIds = registrations.map(source => source.id).sort(), actualIds = manifest.sources.map(source => source.id).sort();

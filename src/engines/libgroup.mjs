@@ -14,7 +14,7 @@ const detailFields = ['background','eng_name','otherNames','summary','releaseDat
 export default function createLibGroup(ctx) {
   const siteId = Number(ctx.parameters.siteId), origin = new URL(ctx.baseUrl).origin;
   if (![1,2,4].includes(siteId)) throw new Error('Invalid LibGroup site configuration');
-  const constantsCache = new Map(), serverCache = new Map(), probeCache = new Map(), probes = new Map();
+  const constantsCache = new Map(), probeCache = new Map();
   let apiPreference;
   const dataList = value => requireArray(requireRecord(value).data,'LibGroup data');
   const dataMap = value => requireRecord(requireRecord(value).data,'LibGroup data');
@@ -88,46 +88,40 @@ export default function createLibGroup(ctx) {
     }
     return map;
   }
-  function configuredServer(config, servers) {
-    const key = `${config.apiDomain}|${config.imageServer}`;
-    if (serverCache.has(key)) return serverCache.get(key);
-    const server = (config.imageServer === 'auto' ? null : servers.get(config.imageServer)) ??
-      servers.get('compress') ?? servers.get('main') ?? servers.get('secondary');
-    if (!server) throw parseError('LibGroup did not expose an image server for this site.');
-    if (serverCache.size >= 32) serverCache.delete(serverCache.keys().next().value);
-    serverCache.set(key,server); return server;
-  }
-  const normalizePath = path => path.startsWith('//') ? path.slice(1) : path;
   async function readableImage(url) {
     try {
       const response = await ctx.http.request({method:'HEAD',url,responseType:'text',timeoutMs:6000,
         headers:{Accept:'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',Referer:`${origin}/`}});
       const rawSize = response.headers['content-length'];
       const size = rawSize == null || rawSize === '' ? NaN : Number(rawSize);
-      return response.status >= 200 && response.status < 300 && (!Number.isFinite(size) || size > 600);
+      const type = response.headers['content-type'];
+      return response.status >= 200 && response.status < 300 &&
+        (!type || type.toLowerCase().startsWith('image/')) && (!Number.isFinite(size) || size > 600);
     } catch (error) {
       if (['cancelled','auth_session_changed'].includes(error.code)) throw error;
-      if (['network','timeout','not_found','auth_required','challenge_required','access_denied'].includes(error.code) || error.status) return false;
+      if (['network','offline','timeout','not_found','auth_required','challenge_required','access_denied'].includes(error.code) ||
+        error.httpStatus || error.status) return false;
       throw error;
     }
   }
-  async function resolvePageUrl(raw, config, servers) {
-    if (/^https?:\/\//u.test(raw)) return raw;
-    const path = normalizePath(raw);
-    if (config.imageServer !== 'auto') return configuredServer(config,servers)+path;
-    const slash = path.lastIndexOf('/'), bucket = slash <= 0 ? path : path.slice(0,slash), key = `${config.apiDomain}|${bucket}`;
-    if (probeCache.has(key)) return probeCache.get(key)+path;
-    if (!probes.has(key)) probes.set(key,(async () => {
-      for (const id of ['main','secondary','compress']) {
-        const server = servers.get(id);
-        if (server && await readableImage(server+path)) {
-          if (probeCache.size >= 128) probeCache.delete(probeCache.keys().next().value);
-          probeCache.set(key,server); return server;
-        }
+  async function pageServer(config, servers, path) {
+    const order = config.imageServer === 'auto'
+      ? ['compress','main','secondary']
+      : [config.imageServer,'compress','main','secondary'];
+    const candidates = [...new Set(order.map(id => servers.get(id)).filter(Boolean))];
+    if (!candidates.length) throw parseError('LibGroup did not expose an image server for this site.');
+    if (candidates.length === 1) return candidates[0];
+    const key = JSON.stringify([candidates,path]);
+    if (probeCache.has(key)) return probeCache.get(key);
+    for (const server of candidates) {
+      if (await readableImage(server+path)) {
+        if (probeCache.size >= 128) probeCache.delete(probeCache.keys().next().value);
+        probeCache.set(key,server);
+        return server;
       }
-      return configuredServer(config,servers);
-    })().finally(() => probes.delete(key)));
-    return await probes.get(key)+path;
+    }
+    // HEAD can be unavailable even where the app's GET succeeds.
+    return candidates[0];
   }
   const related = recent(async key => {
     const {id,config}=JSON.parse(key), seen=new Set([id]);
@@ -159,12 +153,14 @@ export default function createLibGroup(ctx) {
       const query = decodeChapterId(chapterId), config = await settings();
       const data = dataMap(await json(`/manga/${encodeURIComponent(mangaId)}/chapter`,query,config)), access = parseAccess(data);
       if (access.type !== 'available') throw unavailable(access);
-      const servers = await availableServers(config);
-      const items = await Promise.all(requireArray(data.pages,'chapter.pages').map(async raw => {
-        const item = requireRecord(raw,'page'), order = finiteNumber(item.slug);
-        return {order,imageUrl:await resolvePageUrl(requireText(item.url,'page.url'),config,servers)};
-      }));
-      return items.sort((left,right) => left.order-right.order).map((item,index) => ({index,imageUrl:item.imageUrl}));
+      const items = requireArray(data.pages,'chapter.pages').map(raw => {
+        const item = requireRecord(raw,'page'), url = requireText(item.url,'page.url');
+        return {order:finiteNumber(item.slug),url,absolute:/^https?:\/\//u.test(url)};
+      }).sort((left,right) => left.order-right.order);
+      const relative = items.find(item => !item.absolute);
+      const path = url => '/' + url.replace(/^\/+/u,'');
+      const server = relative ? await pageServer(config,await availableServers(config),path(relative.url)) : null;
+      return items.map(({url,absolute},index) => ({index,imageUrl:absolute ? url : server+path(url)}));
     },
     async getRecommendations({mangaId,page = 1}) {
       const config = await settings(), normalized = Math.max(1,page);

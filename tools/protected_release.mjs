@@ -27,7 +27,8 @@ if (process.argv.includes('--publish')) {
   const childEnv = {...process.env}; delete childEnv.MLSOURCE_SIGNING_KEY_BASE64;
   try {
     await writeFile(file,key,{flag:'wx',mode:0o600});
-    run(process.execPath,['tools/pack.mjs','--key',file,'--key-id',keyId,'--version',version],{env:childEnv});
+    const activation = process.env.MLSOURCE_REQUIRES_ACTIVATION === 'true' ? ['--requires-activation'] : [];
+    run(process.execPath,['tools/pack.mjs','--key',file,'--key-id',keyId,'--version',version,...activation],{env:childEnv});
     const serial = Number(process.env.GITHUB_RUN_NUMBER)*100+Number(process.env.GITHUB_RUN_ATTEMPT ?? '1');
     run(process.execPath,['tools/sign_repository_index.mjs','--repo',process.env.GITHUB_REPOSITORY,
       '--serial',String(serial),'--tag',tag,'--package','dist/official.mangalaunch.sources.mlsource','--key',file],{env:childEnv});
