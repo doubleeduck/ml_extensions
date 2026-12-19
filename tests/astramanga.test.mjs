@@ -43,6 +43,17 @@ test('AstraManga shares one in-flight title read between details and chapters an
 test('AstraManga filter data ignores empty selections and includes genres, tags and ranges',()=>{
   const f=parseFilters(filterScripts);assert.equal(f.find(f=>f.key==='genres').kind,'triStateMultiSelect');assert.equal(f.find(f=>f.key==='tags').options[0].value,'2');assert.ok(f.some(f=>f.key==='chapter_count_to'));
 });
+test('AstraManga decodes compressed Flight chunks for filters and title data',()=>{
+  const dictionary=['"genres":','"name":','"chapters":'];
+  const compress=data=>{
+    const encoded='7:'+JSON.stringify(data).replaceAll('"genres":','$F0~').replaceAll('"name":','$F1~').replaceAll('"chapters":','$F2~');
+    const split=encoded.indexOf('$F0~')+4;
+    return [`self.__fL=${JSON.stringify(dictionary)};`,...[encoded.slice(0,split),encoded.slice(split)].map(chunk=>`self.__next_f.push([1,__fD(${JSON.stringify(chunk)})])`)];
+  };
+  const data={genres:book.genres,tags:book.tags};
+  assert.deepEqual(parseFilters(compress(data)),parseFilters([script(data)]));
+  assert.deepEqual(parseTitleData(compress({initialData:titleData})),titleData);
+});
 test('AstraManga filter refresh coalesces reads and does not retain a failed load',async()=>{
   const {source,calls}=fixture({failFilters:true});await assert.rejects(source.getFilters(),e=>e.code==='challenge_required');
   await Promise.all([source.getFilters(),source.getFilters()]);assert.equal(calls.length,2);await source.getFilters();assert.equal(calls.length,2);await source.getFilters({refresh:true});assert.equal(calls.length,3);

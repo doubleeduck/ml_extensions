@@ -1,6 +1,6 @@
 import {chapter,filter,isoDate,manga,normalizeText,parseError,record,records,string} from '../core/data.mjs';
 import {requireArray,requireRecord} from '../core/http.mjs';
-import {flightData,flightValues} from '../core/script_json.mjs';
+import {flightData,flightValues,jsonAt} from '../core/script_json.mjs';
 
 export const sorts = [['popularity','Популярность'],['rating','Рейтинг'],['view_count','Просмотры'],['chapter_count','Количество глав'],['released_on','Дата выхода'],['updated_at','Обновление'],['created_at','Добавление'],['name','Название']];
 const types = [['manga','Манга'],['manhwa','Манхва'],['manhua','Маньхуа'],['comics','Комикс'],['oel','OEL'],['rumanga','Руманга'],['rukomiks','Рукомикс'],['one_shot','Ваншот'],['single','Сингл']];
@@ -37,8 +37,24 @@ export function parseCatalog(payload,base) {
   const data = requireRecord(responseData(payload),'AstraManga catalog');
   return requireArray(data.titles,'AstraManga titles').map(value=>parseManga(value,base));
 }
+// AstraManga compresses Flight chunks using a page-specific dictionary.
+function astraFlightData(scripts) {
+  const marker = /self\.__fL\s*=\s*/u;
+  const dictionaryScript = scripts.find(script=>typeof script === 'string' && marker.test(script));
+  if (!dictionaryScript) return flightData(scripts);
+  const match = marker.exec(dictionaryScript);
+  const dictionary = jsonAt(dictionaryScript,match.index+match[0].length);
+  const decoded = scripts.map(script=>typeof script === 'string' ? script.replace(
+    /self\.__next_f\.push\s*\(\s*\[\s*1\s*,\s*__fD\(\s*("(?:[^"\\]|\\.)*")\s*\)\s*\]\s*\)/gu,
+    (_,literal)=>{
+      const chunk = JSON.parse(literal).replace(/\$F([0-9a-z]+|\$)~/gu,(token,key)=>
+        key === '$' ? '$F' : dictionary[parseInt(key,36)] ?? token);
+      return `self.__next_f.push(${JSON.stringify([1,chunk])})`;
+    }) : script);
+  return flightData(decoded);
+}
 export function parseTitleData(scripts) {
-  const values = flightValues(flightData(scripts),'initialData');
+  const values = flightValues(astraFlightData(scripts),'initialData');
   const data = values.find(value=>record(value).manga && Array.isArray(record(value).chapters));
   if (!data) throw parseError('AstraManga title page has no title or chapters.');
   return data;
@@ -62,7 +78,7 @@ export function parsePages(payload) {
   });
 }
 export function parseFilters(scripts) {
-  const data = flightData(scripts), options = key => {
+  const data = astraFlightData(scripts), options = key => {
     const arrays = flightValues(data,key).filter(value=>Array.isArray(value) && value.length && value.every(row=>record(row).id != null && string(record(row).name)));
     const entries = arrays.sort((a,b)=>b.length-a.length)[0];
     if (!entries) throw parseError(`AstraManga ${key} are missing.`);
