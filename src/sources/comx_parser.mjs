@@ -82,7 +82,9 @@ export function parseChapters(data,expectedId) {
 export function parsePages(scripts,id,{server='auto',cookieHeader=''}={}) {
   const expected = chapterId(id), data = assignedJson(requireArray(scripts,'Com-X reader scripts'),'__DATA__');
   if (String(data.news_id) !== expected.title || String(data.chapter_id) !== expected.chapter) throw parseError('Com-X returned another chapter.');
-  const hosts = new Set(['img.com-x.life','rus.com-x.life']);
+  // A cookie may select only a server advertised by this chapter.
+  const hosts = new Set([data.host,data.host_ru].filter(value =>
+    typeof value === 'string' && /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/iu.test(value)));
   const cookieValue = /(?:^|;\s*)cx_imghost=([^;]+)/u.exec(cookieHeader)?.[1];
   const cookieHost = ({rus:data.host_ru,img:data.host}[cookieValue]) ?? cookieValue;
   const host = server === 'ru' ? data.host_ru : server === 'global' ? data.host : hosts.has(cookieHost) ? cookieHost : data.host;
@@ -92,7 +94,7 @@ export function parsePages(scripts,id,{server='auto',cookieHeader=''}={}) {
   return images.map((value,index)=>{
     if (typeof value !== 'string') throw parseError('Invalid Com-X page URL.');
     const url = new URL(value,`https://${host}/comix/`);
-    if (url.protocol !== 'https:' || !hosts.has(url.hostname) || !url.pathname.startsWith(`/comix/${expected.title}/${expected.chapter}/`)) throw parseError('Invalid Com-X page origin or chapter.');
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash || !hosts.has(url.hostname) || !url.pathname.startsWith(`/comix/${expected.title}/${expected.chapter}/`)) throw parseError('Invalid Com-X page origin or chapter.');
     return {index,imageUrl:url.href};
   });
 }

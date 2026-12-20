@@ -54,6 +54,7 @@
       "required": ["origins", "imageOrigins", "authOrigins", "allowSubdomains", "methods", "maxConcurrentRequests"],
       "properties": {
         "origins": {"$ref": "#/$defs/origins"}, "imageOrigins": {"$ref": "#/$defs/origins"}, "authOrigins": {"$ref": "#/$defs/origins"},
+        "allowPublicImages": {"type": "boolean"},
         "allowSubdomains": {"type": "boolean"}, "methods": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"enum": ["GET", "POST", "HEAD"]}},
         "maxConcurrentRequests": {"type": "integer", "minimum": 1, "maximum": 8}, "userAgentProfile": {"$ref": "#/$defs/userAgent"},
         "transportProfile": {"enum": ["host.platform.v1"]},

@@ -283,3 +283,15 @@ test('details field contract accepts the request for all LibGroup site IDs', asy
     assert.deepEqual(details.tags,['Drama','API tag','В цвете']);assert.equal(calls,1);
   }
 });
+
+test('LibGroup can return native image URLs when HEAD requires an explicit grant', async () => {
+  const ctx = context((url,request) => {
+    if (request.method === 'HEAD') throw Object.assign(Error('probe denied'),{code:'permission_denied'});
+    if (url.pathname.endsWith('/constants')) return {data:{imageServers:[
+      {id:'compress',url:'https://new.example.org',site_ids:[1]},
+      {id:'main',url:'https://alt.example.org',site_ids:[1]}]}};
+    return {data:{pages:[{slug:'1',url:'/chapter/page.jpg'}]}};
+  },{imageServer:'auto'});
+  const pages = await createLibGroup(ctx).getPages({mangaId:'demo',chapterId:'1|1'});
+  assert.equal(pages[0].imageUrl,'https://new.example.org/chapter/page.jpg');
+});

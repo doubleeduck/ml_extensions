@@ -65,6 +65,9 @@ export function parseReader(body,base) {
     if (url.includes('one-way.work')) url = url.split('?')[0];
     result.push({index:result.length,imageUrl:url.replaceAll('//resh','//h')});
   }
+  if (result.length && result.every(page => /\/static\/deleted\d*\.png(?:\?|$)/iu.test(page.imageUrl))) {
+    throw Object.assign(Error('Глава удалена на сайте источника.'),{code:'chapter_unavailable',phase:'parse'});
+  }
   return result;
 }
 const recommendationsProjection = {selector:'.ui-section',all:true,fields:{like:{selector:'a[href*="/list/like/"]',attr:'href'},
@@ -74,7 +77,7 @@ const readerInfoProjection = {fields:{avatar:{selector:'.user-avatar',text:true}
   hero:{selector:'.cr-hero-names__main',text:true}}};
 export default function createGrouple(ctx) {
   const titleResponse = recent(url => response(url));
-  const requiresAuthorization = ['ru.allhentai','ru.rumix','ru.mintmanga'].includes(ctx.sourceId), accepts404 = ctx.sourceId === 'ru.allhentai';
+  const requiresAuthorization = ['ru.allhentai','ru.rumix','ru.mintmanga'].includes(ctx.sourceId);
   const base = async () => string(record(await ctx.settings.get('network')).customBaseUrl) ?? ctx.baseUrl;
   async function response(url,{json = false,tags = false,reuse = false} = {}) {
     if (reuse && !json && !tags) return titleResponse(url);
@@ -87,9 +90,10 @@ export default function createGrouple(ctx) {
       if (json) { try { return JSON.parse(reply.body); } catch { throw parseError('GroupLe JSON is invalid.'); } }
       return reply.body;
     } catch (error) {
-      if (json || !accepts404 || error.httpStatus !== 404 || typeof error.body !== 'string') throw error;
-      const info = await ctx.html.extract(error.body,{...readerInfoProjection,baseUrl:url}), title = normalizeText(info.title).toLowerCase();
-      if (!title || title === '404 not found' || !(info.hero != null || /rm_h\.reader(?:Do)?Init\(/u.test(error.body) || title.includes('платный доступ'))) throw error;
+      // Some mirrors return their actual reader (including deleted-page
+      // placeholders) with HTTP 404. Ordinary 404s still use the normal path.
+      if (json || error.httpStatus !== 404 || typeof error.body !== 'string' ||
+          !/rm_h\.reader(?:Do)?Init\(/u.test(error.body)) throw error;
       return error.body;
     }
   }
@@ -133,9 +137,11 @@ export default function createGrouple(ctx) {
         if (!['network','offline','timeout','not_found','invalid_response'].includes(error.code)) throw error;
         url.search = ''; body = await response(url.href);
       }
+      const pages = parseReader(body,origin);
+      if (pages.length && !requiresAuthorization) return pages;
       const info = requireRecord(await ctx.html.extract(body,{...readerInfoProjection,baseUrl:url.href}),'GroupLe reader metadata');
       if (requiresAuthorization && info.avatar == null) throw Object.assign(Error('GroupLe login is required.'),{code:'auth_required',phase:'parse'});
-      const pages = parseReader(body,origin); if (pages.length) return pages;
+      if (pages.length) return pages;
       const title = normalizeText(info.title).toLowerCase(), content = normalizeText(info.content).toLowerCase();
       if (title.includes('платный доступ') || content.includes('платный доступ') && content.includes('купить подписку')) {
         throw Object.assign(Error('Premium access is required.'),{code:'chapter_unavailable',phase:'parse',access:{type:'paid',availableAt:null,priceLabel:null,message:'This chapter requires an active premium subscription on the source.'}});

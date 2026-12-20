@@ -33,3 +33,17 @@ test('ReadManga and Usagi permit the active host and future zazaza mirrors', () 
     assert.ok(source.network.authOrigins.includes('https://b.zazaza.me'));
   }
 });
+
+test('GroupLe reports deleted pages on a reader 404 without a redundant fallback',async () => {
+  for (const sourceId of ['ru.readmanga','ru.usagi']) {
+    let calls = 0;
+    const source = createGrouple({sourceId,baseUrl:'https://b.zazaza.me',settings:{get:async()=>({})},
+      http:{request:async () => {
+        if (++calls === 1) return {body:'<title>Title</title>'};
+        const body = `rm_h.readerInit(chapterInfo, [['','',"/static/deleted1.png"],['','',"/static/deleted1.png"]]);`;
+        throw Object.assign(Error('404'),{code:'not_found',httpStatus:404,body});
+      }}});
+    await assert.rejects(source.getPages({mangaId:'/title',chapterId:'/title/vol1/2'}),{code:'chapter_unavailable'});
+    assert.equal(calls,2);
+  }
+});

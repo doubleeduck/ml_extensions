@@ -41,15 +41,18 @@ export default function createComX(ctx) {
   });
   let filters = null;
   async function fullCovers(items) {
+    if (!items.length || record(await ctx.settings.get('source')).catalogCovers !== 'full') return items;
+    let blocked = false;
     const pending = items.filter(item=>/\/uploads\/mini\/mid\//u.test(new URL(item.coverUrl).pathname));
-    for (let start=0;start<pending.length;start+=3) {
+    for (let start=0;!blocked && start<pending.length;start+=3) {
       await Promise.all(pending.slice(start,start+3).map(async item=>{
         try {
           const info = (await title(item.id)).info;
           if (info.coverUrl) item.coverUrl = info.coverUrl;
           if (item.rating == null && info.rating != null) item.rating = info.rating;
-        } catch (_) {
-          // Keep the catalog usable if an individual title cannot be opened.
+        } catch (error) {
+          if (['cancelled','auth_session_changed'].includes(error.code)) throw error;
+          if (['challenge_required','rate_limited','access_denied','auth_required'].includes(error.code)) blocked = true;
         }
       }));
     }

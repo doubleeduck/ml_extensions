@@ -4,6 +4,8 @@ import {defaultLibGroupApiDomain, libGroupApiDomains} from './engines/libgroup_c
 const browse = ['browse','latest','search','filters'];
 const origin = host => `https://${host}`;
 const sourceBranding = {
+  mangalove: {icon:'assets/source_logos/mangalove.png',accentColor:'#E18586'},
+  telemanga: {icon:'assets/source_logos/telemanga.png',accentColor:'#329DDE'},
   "puremanga": {
     "icon": "assets/source_logos/puremanga.png",
     "accentColor": "#F43F5E"
@@ -71,7 +73,7 @@ function source(id,name,host,module,extra = {}) {
     web:{mangaUrlTemplate:template,idEncoding:encoding,...(idPart ? {idPart} : {})},parameters,
     filterBindings:bindings,metadataOnly,...(extra.presentation ? {presentation:extra.presentation} : {}),...(settings ? {settings} : {}),...(auth ? {auth} : {}),
     network:{origins:[base,...origins].filter((value,index,all) => all.indexOf(value) === index),imageOrigins:[base,...images].filter((value,index,all) => all.indexOf(value) === index),
-      authOrigins:auth?.cookieOrigins ?? [base],allowSubdomains:true,methods:['GET','POST','HEAD'],maxConcurrentRequests:6,...network},
+      authOrigins:auth?.cookieOrigins ?? [base],allowSubdomains:true,allowPublicImages:true,methods:['GET','POST','HEAD'],maxConcurrentRequests:6,...network},
     media:{userAgentProfile:'browser',refererOrigin:base,sendOrigin:false,...media},
     // Build-only dispatcher mapping; not a source-manifest property.
     _module:module};
@@ -111,6 +113,8 @@ const senkuro = () => {
     auth:{...cookieAuth(host,'/'),profileId:'host.session.v1',rules:{bearer:true,tokenStorageKeys:['auth','token','accessToken','access_token'],tokenFields:['access_token','accessToken','token','jwt']},cookieOrigins:[origin(host),origin(api)],sessionExport:{headers:['Cookie','Authorization'],values:['accessToken']}},
     template:'/manga/{id}',idPart:{separator:',,',index:1}});
 };
+const bearerAuth = host => ({...cookieAuth(host,'/'),profileId:'host.session.v1',
+  rules:{bearer:true,tokenStorageKeys:['token']},sessionExport:{headers:['Cookie','Authorization'],values:[]}});
 export const registrations = [
   source('ru.puremanga','PureManga','v1.puremanga.me','sources/puremanga.mjs',{engine:'Inuko SSR JS',custom:true,refresh:true,recommendations:true,
     images:['https://static.inuko.me'],template:'/{id}',encoding:'path',bindings:{tags:'genre'},
@@ -123,7 +127,8 @@ export const registrations = [
   source('ru.comx','Com-X','com-x.life','sources/comx.mjs',{engine:'Com-X HTML/JSON JS',custom:true,refresh:true,recommendations:true,
     images:['https://img.com-x.life','https://rus.com-x.life'],template:'/{id}-manga.html',bindings:{tags:'g',author:'a',artist:'artist'},network:{transportProfile:'host.platform.v1'},
     auth:{profileId:'host.cookie.v1',loginUrl:'https://com-x.life/',cookieOrigins:['https://com-x.life','https://img.com-x.life','https://rus.com-x.life'],rules:{cookieAll:['dle_user_id','dle_password']},sessionExport:{headers:['Cookie'],values:[]}},
-    settings:{version:1,fields:[enumSetting('imageServer','Сервер изображений',[['auto','Автоматически'],['global','Основной'],['ru','Для России']],'auto')]}}),
+    settings:{version:1,fields:[enumSetting('imageServer','Сервер изображений',[['auto','Автоматически'],['global','Основной'],['ru','Для России']],'auto'),
+      enumSetting('catalogCovers','Обложки в каталоге',[['preview','Превью'],['full','Оригиналы и оценки (дополнительные запросы)']],'preview')]}}),
   source('ru.inkstory','InkStory','inkstory.net','sources/inkstory.mjs',{engine:'Inuko SSR JS',custom:true,refresh:true,recommendations:true,
     template:'/{id}',encoding:'path',images:['https://static.inuko.me'],bindings:{tags:'genre'},network:{transportProfile:'host.platform.v1'},
     auth:{profileId:'host.cookie.v1',loginUrl:'https://inkstory.net/',cookieOrigins:['https://inkstory.net','https://sso.inuko.me','https://inuko.me'],rules:{cookieAll:['__otaku_session']},sessionExport:{headers:['Cookie'],values:[]}},
@@ -144,6 +149,10 @@ export const registrations = [
   grouple('ru.rumix','RuMIX','rumix.me'),
   senkuro(),
   source('ru.mangashi','MangaShi','manga-shi.org','sources/mangashi.mjs',{refresh:true,recommendations:true,auth:cookieAuth('manga-shi.org'),template:'/{id}',encoding:'path',images:['https://manga-shi.org'],bindings:{tags:'tags'}}),
+  source('ru.mangalove','MangaLove','mangalove.ru','sources/mangalove.mjs',{engine:'MangaLove API JS',
+    template:'/manga/{id}',auth:bearerAuth('mangalove.ru'),recommendations:true,refresh:true,bindings:{tags:'tags'},network:{methods:['GET']}}),
+  source('ru.telemanga','TeleManga','telemanga.me','sources/telemanga.mjs',{engine:'TeleManga API JS',
+    template:'/manga/{id}',auth:bearerAuth('telemanga.me'),recommendations:true,bindings:{tags:'genre'},images:['https://cdn.telemanga.me']}),
 ];
 export function sourceDefinitions() { return registrations.map(({_module,...definition}) => definition); }
 export function manifestDefinition({version,publisherKeyId}) {

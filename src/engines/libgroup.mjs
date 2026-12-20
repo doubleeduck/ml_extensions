@@ -99,6 +99,8 @@ export default function createLibGroup(ctx) {
         (!type || type.toLowerCase().startsWith('image/')) && (!Number.isFinite(size) || size > 600);
     } catch (error) {
       if (['cancelled','auth_session_changed'].includes(error.code)) throw error;
+      // The app can load public images even when JS cannot probe that CDN.
+      if (error.code === 'permission_denied') return false;
       if (['network','offline','timeout','not_found','auth_required','challenge_required','access_denied'].includes(error.code) ||
         error.httpStatus || error.status) return false;
       throw error;
@@ -109,6 +111,7 @@ export default function createLibGroup(ctx) {
       ? ['compress','main','secondary']
       : [config.imageServer,'compress','main','secondary'];
     const candidates = [...new Set(order.map(id => servers.get(id)).filter(Boolean))];
+    if (!candidates.length && servers.size) return servers.values().next().value;
     if (!candidates.length) throw parseError('LibGroup did not expose an image server for this site.');
     if (candidates.length === 1) return candidates[0];
     const key = JSON.stringify([candidates,path]);

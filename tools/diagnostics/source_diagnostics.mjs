@@ -62,6 +62,13 @@ export async function diagnoseSource({definition,createSource,options = {},fetch
     const origins = kind === 'image' ? network.imageOrigins : [...(network.origins ?? []),...(imageProbe ? network.imageOrigins ?? [] : [])];
     if (!allowsUrl(url,origins,allowSubdomains)) {
       let origin;try {origin = new URL(url).origin;} catch {origin = '[invalid URL]';}
+      if (kind === 'image' && network.allowPublicImages && allowsUrl(url,[origin])) {
+        const {hostname,port} = new URL(url);
+        if (!port && hostname.includes('.') && !/(?:^|\.)(?:localhost|local|internal|home|test|invalid)$|^[\d.]+$/iu.test(hostname)) {
+          find('info','public_image_origin',`Anonymous public HTTPS image host: ${origin} (DNS checked by app).`);
+          return;
+        }
+      }
       find('error',kind === 'image' ? 'missing_image_origin' : 'missing_http_origin',
         `The app will reject this URL. Check network.${kind === 'image' ? 'imageOrigins' : 'origins'}${imageProbe ? ' or network.imageOrigins (HEAD probe)' : ''} for ${origin}.`,url);
     }
@@ -102,7 +109,7 @@ export async function diagnoseSource({definition,createSource,options = {},fetch
           const next = new URL(location,target);
           if (next.protocol !== 'https:' || next.username || next.password) throw failure('permission_denied','Redirect target must use HTTPS without credentials');
           find('info','redirect',`HTTP ${response.status}: ${safeUrl(target)} → ${safeUrl(next)}`,target);
-          if (target.origin !== next.origin) {headers.delete('Cookie');headers.delete('Authorization');}
+          if (target.origin !== next.origin) {headers.delete('Cookie');headers.delete('Authorization');headers.delete('X-API-Key');}
           if (response.status === 303 || (response.status === 301 || response.status === 302) && method === 'POST') {
             // Preserve a read-only source POST on 307/308, as fetch does.
             method = method === 'HEAD' ? 'HEAD' : 'GET';

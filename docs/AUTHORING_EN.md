@@ -39,7 +39,7 @@ To add a source to an existing bundle, add its module under `src/sources/` or a 
 | --- | --- | --- | --- | --- |
 | `official_ml_extensions` | Official project package | `official.mangalaunch.core.sources` | `official.mangalaunch.core.sources.mlsource` | `official-core-source-release` |
 | `ml_extensions` | Non-NSFW sources | `official.mangalaunch.sources` | `official.mangalaunch.sources.mlsource` | `official-source-release` |
-| `nsfw_ml_extensions` | NSFW sources | `official.mangalaunch.nsfw.sources` | `official.mangalaunch.nsfw.sources.mlsource` | `official-nsfw-source-release` |
+| `nsfw_ml_extensions` | NSFW sources | `unofficial.mangalaunch.nsfw.sources` | `unofficial.mangalaunch.nsfw.sources.mlsource` | `official-nsfw-source-release` |
 
 The official project package is named **Official Extensions**; the two independent packages are named **Unofficial Extensions** and **Unofficial NSFW Extensions**. Existing technical IDs and archive names are retained for updates. For a new independent package, choose your own unique `extensionId`, publisher key and source IDs; do not use someone else's namespace. Publish NSFW sources in the separate appropriate package and mark them `isNsfw: true`.
 
@@ -104,6 +104,7 @@ Declaration rules:
 
 - `capabilities` and `features` must match the implemented methods. Set `metadataOnly: true` for a metadata-only source; do not advertise reading support.
 - `origins` covers HTML/API, `imageOrigins` covers covers, language flags and reader pages, and `authOrigins` covers domains allowed to receive authentication. Declare exact HTTPS origins without paths. Subdomains require explicit `allowSubdomains`.
+- `network.allowPublicImages` is off by default. When enabled, the app may load raster images from additional public HTTPS hosts on port 443. The separate transport checks DNS and omits cookies and credentials throughout redirects. JS HEAD probes still require explicit origins. Update the app to a version supporting this field before installing the package.
 - Allow only the required methods and permissions: `http`, `html`, `sourceSettings`, `sourceSession`. Do not grant CDN or login domains speculatively.
 - For mirror support, declare `supportsCustomBaseUrl: true`, use the current `ctx.baseUrl` and test API, image and login behavior on the mirror. Do not globally replace independent API/CDN domains.
 - A manga web link uses `web.mangaUrlTemplate` with one `{id}`. `idEncoding` is `pathSegment` or `path`; composite IDs can use `idPart: {separator, index}`.
@@ -933,7 +934,7 @@ Maximum nesting depth is 8; CSS selectors can match up to 10000 nodes. The compl
 | web | mangaUrlTemplate, idEncoding, optional idPart {separator, index}; exactly one {id}, local path without an external // address. |
 | branding | icon is local PNG/JPEG/WebP; accentColor is #RRGGBB. Package branding uses the separate top-level icon. |
 | presentation | coverFit: contain/cover. |
-| network | origins/imageOrigins/authOrigins (up to 128 origins each), allowSubdomains, methods, maxConcurrentRequests; optional userAgentProfile, transportProfile, cookieDefaults. |
+| network | origins/imageOrigins/authOrigins (up to 128 origins each), allowSubdomains, methods, maxConcurrentRequests; optional userAgentProfile, transportProfile, cookieDefaults, allowPublicImages. |
 | media | userAgentProfile, refererOrigin, sendOrigin; optional transform. |
 | auth / settings | Separate declarations below; they do not execute arbitrary callbacks. |
 

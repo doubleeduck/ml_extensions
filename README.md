@@ -1,6 +1,6 @@
 # MangaLaunch Unofficial Extensions
 
-Неофициальное расширение MangaLaunch: подписанный пакет **14 обычных источников** для MangaLaunch.
+Неофициальное расширение MangaLaunch: подписанный пакет **16 обычных источников** для MangaLaunch.
 
 ## Источники
 
@@ -18,6 +18,8 @@
 - **RuMIX** — `ru.rumix`
 - **Senkuro** — `ru.senkuro`
 - **MangaShi** — `ru.mangashi`
+- **MangaLove** — `ru.mangalove`
+- **TeleManga** — `ru.telemanga`
 
 Технические extensionId, имена архивов, publisher KeyId и GitHub environment
 сохраняют прежние значения с `official` для совместимости обновлений.

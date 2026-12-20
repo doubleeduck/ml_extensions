@@ -49,6 +49,17 @@ test('new cover, flag and reader origins are detected even without downloading i
   assert.ok(!report.requests.some(row => row.method === 'HEAD'));
 });
 
+test('public image grants apply only to anonymous HTTPS media',async () => {
+  const grant = {...definition,network:{...definition.network,allowPublicImages:true}};
+  const check = coverUrl => run({definition:grant,fetchImpl:async()=>json([{...title,coverUrl}])});
+  const valid = await check('https://new.example.org/cover');
+  assert.equal(valid.status,'ok');
+  assert.ok(valid.findings.some(row=>row.code==='public_image_origin'));
+  for (const raw of ['http://new.example.org/cover','https://new.example.org:8080/a','https://localhost/a','https://10.0.0.1/a']) {
+    assert.equal((await check(raw)).status,'error');
+  }
+});
+
 test('source-owned HEAD probes may use image grants without an HTTP origin grant', async () => {
   const report = await run({createSource:ctx => ({...factory(ctx),getPages:async () => {
     await ctx.http.request({method:'HEAD',url:'https://images.example/page.jpg',responseType:'text'});

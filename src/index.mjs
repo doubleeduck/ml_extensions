@@ -7,8 +7,12 @@ import createRemanga from './sources/remanga.mjs';
 import createGrouple from './engines/grouple.mjs';
 import createSenkuro from './engines/senkuro.mjs';
 import createMangaShi from './sources/mangashi.mjs';
+import createMangaLove from './sources/mangalove.mjs';
+import createTeleManga from './sources/telemanga.mjs';
 
 const factories = new Map([
+  ['ru.mangalove',createMangaLove],
+  ['ru.telemanga',createTeleManga],
   ['ru.puremanga',createPureManga],
   ['ru.astramanga',createAstraManga],
   ['ru.comx',createComX],

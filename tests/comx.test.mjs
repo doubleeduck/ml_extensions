@@ -44,9 +44,9 @@ test('Com-X converts starter thumbnails to their original cover and validates ra
 });
 test('Com-X resolves hashed catalog covers using title pages and tolerates individual failures',async()=>{
   const hash='https://rus.com-x.life/uploads/mini/mid/25/d9e13240feb063d87c24da930cff86.webp';
-  let active=0,maxActive=0;
+  let active=0,maxActive=0,mode='preview';
   const calls=[];
-  const source=createComX({baseUrl:base,http:{request:async input=>{
+  const source=createComX({baseUrl:base,settings:{get:async()=>({catalogCovers:mode})},http:{request:async input=>{
     calls.push(input.url);
     if (input.method==='POST') return {body:'catalog',url:input.url};
     active++;maxActive=Math.max(maxActive,active);
@@ -59,6 +59,10 @@ test('Com-X resolves hashed catalog covers using title pages and tolerates indiv
     const id=Number(/\/(\d+)-manga\.html/u.exec(body)[1]);
     return {...details,image:{src:`/uploads/posts/${id}.jpg`},scripts:[dataScript({...chapter,news_id:id})],recommendations:[]};
   }}});
+  const previews=await source.getLatest();
+  assert.equal(calls.length,1);
+  assert.ok(previews.every(item=>item.coverUrl===hash));
+  calls.length=0;mode='full';
   const values=await source.getLatest();
   assert.deepEqual(values.map(value=>value.coverUrl),[`${base}/uploads/posts/7.jpg`,hash,`${base}/uploads/posts/9.jpg`,`${base}/uploads/posts/10.jpg`]);
   assert.equal(values[0].rating,9);
@@ -111,7 +115,9 @@ test('Com-X filters support tri-state options and do not fetch author suggestion
 });
 test('Com-X reader selects the saved regional host and preserves signed full-page URLs',()=>{
   const scripts=[dataScript(reader)];const pages=parsePages(scripts,'7/99',{cookieHeader:'cx_imghost=rus'});assert.equal(pages.length,2);assert.equal(pages[0].imageUrl,'https://rus.com-x.life/comix/7/99/one.jpg?sig=keep');assert.equal(parsePages(scripts,'7/99',{server:'global'})[0].imageUrl,'https://img.com-x.life/comix/7/99/one.jpg?sig=keep');
-  for(const data of [{...reader,pages:3},{...reader,images:[]},{...reader,host:'evil.example'},{...reader,images:['../../foreign.jpg','7/99/2.jpg']}])assert.throws(()=>parsePages([dataScript(data)],'7/99'));
+  const rotated = parsePages([dataScript({...reader,host:'cdn.example.org'})],'7/99',{cookieHeader:'cx_imghost=outsider.example.org'});
+  assert.equal(rotated[0].imageUrl,'https://cdn.example.org/comix/7/99/one.jpg?sig=keep');
+  for(const data of [{...reader,pages:3},{...reader,images:[]},{...reader,host:'user@evil.example'},{...reader,images:['../../foreign.jpg','7/99/2.jpg']}])assert.throws(()=>parsePages([dataScript(data)],'7/99'));
 });
 test('Com-X custom base and reader membership are checked without changing independent CDN origins',async()=>{
   const {source,calls}=fixture({mirror:'https://mirror.example'});await source.getDetails({mangaId:'7'});const pages=await source.getPages({mangaId:'7',chapterId:'7/99'});assert.equal(calls[0].url,'https://mirror.example/7-manga.html');assert.equal(pages[0].imageUrl,'https://rus.com-x.life/comix/7/99/one.jpg?sig=keep');const before=calls.length;await assert.rejects(source.getPages({mangaId:'8',chapterId:'7/99'}),e=>e.code==='parse_error');assert.equal(calls.length,before);
