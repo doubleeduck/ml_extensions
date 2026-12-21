@@ -65,7 +65,7 @@ export function parseReader(body,base) {
     if (url.includes('one-way.work')) url = url.split('?')[0];
     result.push({index:result.length,imageUrl:url.replaceAll('//resh','//h')});
   }
-  if (result.length && result.every(page => /\/static\/deleted\d*\.png(?:\?|$)/iu.test(page.imageUrl))) {
+  if (result.length && result.every(page => /\/static\/deleted\d*\.(?:png|jpe?g)(?:\?|$)/iu.test(page.imageUrl))) {
     throw Object.assign(Error('Глава удалена на сайте источника.'),{code:'chapter_unavailable',phase:'parse'});
   }
   return result;
@@ -128,12 +128,18 @@ export default function createGrouple(ctx) {
       {readManga:ctx.sourceId === 'ru.readmanga',requiresAuthorization}); },
     async getPages({mangaId:id,chapterId}) {
       const origin = await base(), url = new URL(chapterId,origin); url.search = ''; url.hash = '';
-      let body;
+      let hash;
       try {
         const details = await response(new URL(id.startsWith('/') ? id : `/${id}`,origin).href,{reuse:true});
-        const hash = details.match(/user_hash[^"'`]*['"`]([^'"`]+)['"`]/iu)?.[1]?.trim();
-        url.search = hash ? `d=${hash}&mtr=true` : 'mtr=true'; body = await response(url.href);
+        hash = details.match(/user_hash[^"'`]*['"`]([^'"`]+)['"`]/iu)?.[1]?.trim();
       } catch (error) {
+        if (!['network','offline','timeout','not_found','invalid_response'].includes(error.code)) throw error;
+      }
+      url.searchParams.set('mtr','true');
+      if (hash) url.searchParams.set('d',hash);
+      let body;
+      try { body = await response(url.href); }
+      catch (error) {
         if (!['network','offline','timeout','not_found','invalid_response'].includes(error.code)) throw error;
         url.search = ''; body = await response(url.href);
       }

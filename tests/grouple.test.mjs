@@ -21,17 +21,39 @@ test('GroupLe reader parses both init markers, static hosts, one-way signatures 
   assert.deepEqual(parseReader(`rm_h.readerDoInit([['ignored','',"/static/1.jpg"],['path/','https://resh.example/',"2.jpg"],['path/','https://one-way.work/',"3.jpg?sig=x"]]);`,'https://a.zazaza.me'),[
     {index:0,imageUrl:'https://a.zazaza.me/static/1.jpg'},{index:1,imageUrl:'https://h.example/path/2.jpg'},{index:2,imageUrl:'https://one-way.work/path/3.jpg'}]);
   assert.deepEqual(parseReader('alert("do not execute")','https://a.zazaza.me'),[]);
+  assert.throws(()=>parseReader(`rm_h.readerInit(chapterInfo, [['','',"/static/deleted.jpg?t=1"]]);`,'https://a.zazaza.me'),{code:'chapter_unavailable'});
 });
 test('ReadManga and Usagi permit the active host and future zazaza mirrors', () => {
   for (const id of ['ru.readmanga','ru.usagi']) {
     const source=sourceDefinitions().find(item=>item.id===id);
-    assert.equal(source.baseUrl,'https://b.zazaza.me');
+    assert.equal(source.baseUrl,'https://a.zazaza.me');
     assert.ok(source.network.origins.includes('https://zazaza.me'));
     assert.ok(source.network.imageOrigins.includes('https://zazaza.me'));
     assert.equal(source.network.allowSubdomains,true);
     assert.ok(source.network.authOrigins.includes('https://a.zazaza.me'));
     assert.ok(source.network.authOrigins.includes('https://b.zazaza.me'));
   }
+});
+
+test('GroupLe starts SSO at the source and exports its own host cookies after login',()=>{
+  for (const id of ['ru.readmanga','ru.usagi','ru.seimanga','ru.mintmanga']) {
+    const source=sourceDefinitions().find(item=>item.id===id);
+    assert.equal(source.auth.loginUrl,`${source.baseUrl}/internal/auth`);
+    assert.equal(source.auth.completionUrl,source.baseUrl);
+    assert.ok(source.auth.cookieOrigins.includes('https://3.grouple.co'));
+    assert.ok(source.auth.cookieOrigins.includes(source.baseUrl));
+  }
+});
+
+test('GroupLe keeps reader mode when title metadata is temporarily unavailable',async()=>{
+  const calls=[];
+  const source=createGrouple({sourceId:'ru.seimanga',baseUrl:'https://1.seimanga.me',settings:{get:async()=>({})},http:{request:async req=>{
+    calls.push(new URL(req.url));
+    if(calls.length===1) throw Object.assign(Error('offline'),{code:'offline'});
+    return {body:`rm_h.readerInit(chapterInfo, [['https://sei.one-way.work/','',"auto/1.jpg"]]);`};
+  }}});
+  assert.equal((await source.getPages({mangaId:'title',chapterId:'/title/vol1/1'}))[0].imageUrl,'https://sei.one-way.work/auto/1.jpg');
+  assert.equal(calls[1].searchParams.get('mtr'),'true');
 });
 
 test('GroupLe reports deleted pages on a reader 404 without a redundant fallback',async () => {
